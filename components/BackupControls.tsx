@@ -9,7 +9,6 @@ export default function BackupControls({ onRestore }: { onRestore: () => void })
   const [newCount, setNewCount] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const button = "rounded-xl border border-line bg-bg px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent";
 
   function download() {
     try {
@@ -28,12 +27,12 @@ export default function BackupControls({ onRestore }: { onRestore: () => void })
   }
 
   return (
-    <details className="mt-6 rounded-2xl border border-line bg-panel p-4">
-      <summary className="cursor-pointer text-sm font-semibold">Backup & restore</summary>
-      <p className="mt-3 text-xs leading-relaxed text-muted">Your workouts stay in this browser. Export a file before switching devices or clearing browser data.</p>
-      <button onClick={download} className={`${button} mt-3`}>Export backup</button>
-      <label className="mt-4 block text-xs text-muted" htmlFor="backup-file">Choose a SHOWUP backup to merge</label>
-      <input id="backup-file" type="file" accept=".json,application/json" className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-bg file:px-3 file:py-2 file:text-white"
+    <details className="backup">
+      <summary>Backup and restore</summary>
+      <p className="quiet">Your workouts stay in this browser. Export a file before switching devices or clearing browser data.</p>
+      <button onClick={download} className="pill">Export backup</button>
+      <label className="quiet" htmlFor="backup-file">Choose a SHOWUP backup to merge</label>
+      <input id="backup-file" type="file" accept=".json,application/json" 
         onChange={async event => {
           const file = event.target.files?.[0];
           event.target.value = "";
@@ -47,19 +46,19 @@ export default function BackupControls({ onRestore }: { onRestore: () => void })
             setBackup(parsed);
           } catch (e) { setError((e as Error).message); }
         }} />
-      {backup && <div className="mt-3 rounded-xl border border-line p-3">
-        <p className="text-sm">Add {newCount} {newCount === 1 ? "session" : "sessions"} from {new Date(backup.exportedAt).toLocaleDateString()}?</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted">Existing sessions and any workout in progress stay. Preferences come from this backup.</p>
-        <div className="mt-3 flex gap-2">
-          <button className={`${button} border-accent text-accent`} onClick={() => {
+      {backup && <div className="merge">
+        <p>Add {newCount} {newCount === 1 ? "session" : "sessions"} from {new Date(backup.exportedAt).toLocaleDateString()}?</p>
+        <p className="quiet">Existing sessions and any workout in progress stay. Preferences come from this backup.</p>
+        <div>
+          <button className="pill" onClick={() => {
             try { const count = importBackup(backup); setBackup(null); setError(""); setMessage(`Restored ${count} new ${count === 1 ? "session" : "sessions"}.`); onRestore(); }
             catch (e) { setError((e as Error).message); }
           }}>Merge backup</button>
-          <button className={button} onClick={() => setBackup(null)}>Cancel</button>
+          <button className="text-button" onClick={() => setBackup(null)}>Cancel</button>
         </div>
       </div>}
-      {message && <p role="status" className="mt-3 text-xs text-muted">{message}</p>}
-      {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
+      {message && <p role="status" className="quiet">{message}</p>}
+      {error && <p role="alert" className="alert">{error}</p>}
     </details>
   );
 }

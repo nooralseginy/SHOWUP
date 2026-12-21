@@ -2,7 +2,7 @@
 
 A workout planner for walking into the gym with limited time and no plan. Pick your focus, time and experience, then log each set and compare it with your own history.
 
-Mobile-first, dark, installs to your home screen as a PWA, deploys to Vercel with zero config.
+Mobile-first, light and dark, installs to your home screen, deploys to Vercel with zero config.
 
 ## Run it locally
 
@@ -53,11 +53,17 @@ No environment variables. No backend. Everything lives in `localStorage`.
 - **Calorie estimate** using MET × bodyweight × actual time
 - **Local history**: up to 500 sessions, with individual sets and descriptive trends. Estimated calories remain estimates.
 - **Backup & restore**: versioned JSON export, validated preview and duplicate-safe merge in History. Imports preserve existing session copies and any active workout; backup preferences are restored.
-- Random session button (🎲) for when you really don't want to think
+- "Surprise me" spins the plate for when you really don't want to think
+
+## Design
+
+Planned time is a weight plate. Turn it to 15 (green), 30 (yellow), 45 (blue) or 60 (red); that colour carries through the session as `--plate`, set by `data-plate`. Timers are the same plate, each logged set slides a plate onto the bar (`LoadBar`), and History stacks one plate per session (`Rack`). Type is Sofia Sans, with Extra Condensed for numbers and titles. Styles are in `app/globals.css`.
+
+Countdowns run against the clock, so they stay right when the phone locks. Home starts from the time, experience and equipment of your last session.
 
 ## Stack
 
-Next.js 16.4.6 (App Router) · React 19.3.1 · TypeScript · Tailwind 3 · client-side workout data.
+Next.js 16.4.6 (App Router) · React 19.3.1 · TypeScript · plain CSS · client-side workout data.
 
 ## Existing browser data
 

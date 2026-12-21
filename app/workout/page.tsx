@@ -1,18 +1,47 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import ExerciseCard from "@/components/ExerciseCard";
-import RestTimer from "@/components/RestTimer";
+import LoadBar from "@/components/LoadBar";
+import PlateTimer, { useCountdown } from "@/components/PlateTimer";
+import Rest from "@/components/Rest";
 import SetLogger from "@/components/SetLogger";
-import Timer from "@/components/Timer";
+import Sheet from "@/components/Sheet";
 import { COOLDOWNS, WARMUPS } from "@/lib/exercises";
-import { EQUIPMENT_LABEL, EXPERIENCE_LABEL, FOCUS_LABEL, swapExercise } from "@/lib/generator";
+import { FOCUS_LABEL, swapExercise } from "@/lib/generator";
+import { plateFor } from "@/lib/plates";
 import { finishWorkout, loadData, saveActive } from "@/lib/storage";
-import { advanceSession, createSession, finishRecord, logSet, shortenSession, emptyLog, pauseSession, resumeSession, type ShortMode } from "@/lib/session";
-import { formatSet, previousPerformance } from "@/lib/performance";
-import type { ActiveSession, SessionRecord, SetLog } from "@/lib/types";
+import { advanceSession, createSession, finishRecord, logSet, shortenSession, emptyLog, nextOpenSet, pauseSession, resumeSession, type ShortMode } from "@/lib/session";
+import { previousPerformance } from "@/lib/performance";
+import type { ActiveSession, PlannedExercise, SessionRecord, SetLog } from "@/lib/types";
+
+const work = (p: PlannedExercise) => `${p.sets} × ${p.reps}${p.exercise.id === "plank" ? "s" : ""}`;
+const short = (sec: number) => sec < 60 ? `${sec} sec` : `${Math.round(sec / 60)} min`;
+
+/** Warm-up and cooldown: the plate counts down while a short list says what to do. */
+function Stage({ label, seconds, items, action, onDone, children }: {
+  label: string; seconds: number; items: { name: string; sec: number }[]; action: string; onDone: () => void; children?: ReactNode;
+}) {
+  const { remaining, running, toggle, finish } = useCountdown(seconds, onDone);
+  return <section className="stage">
+    <div className="stage-clock">
+      <PlateTimer seconds={seconds} remaining={remaining} label={label.toUpperCase()} />
+      <button className="text-button center" onClick={toggle}>{running ? "Pause timer" : "Resume timer"}</button>
+    </div>
+    <div className="stage-list">
+      <h1 className="hide">{label}</h1>
+      <ul className="rows">{items.map(item => <li key={item.name}><span>{item.name}</span><span className="quiet">{short(item.sec)}</span></li>)}</ul>
+      {children}
+    </div>
+    <div className="dock"><button className="go" onClick={finish}>{action}</button></div>
+  </section>;
+}
+
+function Coming({ title, exercises }: { title: string; exercises: PlannedExercise[] }) {
+  if (!exercises.length) return null;
+  return <div className="coming"><h2>{title}</h2><ol className="rows">{exercises.map((p, i) => <li key={p.exercise.id + i}><span>{p.exercise.name}</span><span className="quiet">{work(p)}</span></li>)}</ol></div>;
+}
 
 export default function WorkoutPage() {
   const router = useRouter();
@@ -96,12 +125,13 @@ export default function WorkoutPage() {
     } catch (e) { finishedRef.current = false; setError((e as Error).message); }
   }
 
-  if (!session) return <main>{error ? <><p role="alert" className="text-sm text-red-300">{error}</p><Link className="mt-4 inline-block text-accent" href="/">Back to SHOWUP</Link></> : <p className="text-sm text-muted">Opening your workout…</p>}</main>;
+  if (!session) return <main className="workout">{error ? <><p role="alert" className="alert">{error}</p><Link className="text-button" href="/">Back to SHOWUP</Link></> : <p className="quiet">Opening your workout…</p>}</main>;
 
   const { plan, logs, phase, exerciseIdx, setIdx, resting } = session;
   const current = plan.exercises[exerciseIdx];
   const completedSets = logs.flat().filter(log => log.done).length;
-  const totalSets = plan.exercises.reduce((sum, ex) => sum + ex.sets, 0);
+  const upcoming = resting ? nextOpenSet(plan, logs) : null;
+  const next = upcoming ? plan.exercises[upcoming.exerciseIdx] : undefined;
   const previous = current ? previousPerformance(history, current.exercise, session.startedAt, session.id) : undefined;
   const hasLoggedCurrent = (logs[exerciseIdx] ?? []).some(log => log.done);
 
@@ -117,66 +147,52 @@ export default function WorkoutPage() {
     });
   }
 
-  return <main>
-    <header className="mb-4">
-      <button className="min-h-11 text-xs text-muted" onClick={() => {
-        try { const saved = saveActive(pauseSession(sessionRef.current ?? session)); sessionRef.current = saved; router.replace("/"); } catch (e) { setError((e as Error).message); }
-      }}>Pause & leave</button>
-      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1">
-        <h1 className="text-2xl font-bold">{FOCUS_LABEL[plan.focus]} · {plan.totalMinutes}m</h1>
-        <div className="text-xs text-muted">{EXPERIENCE_LABEL[plan.experience]} · {EQUIPMENT_LABEL[plan.equipment]}</div>
-      </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-panel" role="progressbar" aria-label="Completed sets" aria-valuenow={completedSets} aria-valuemin={0} aria-valuemax={totalSets}>
-        <div className="h-full bg-accent transition-[width]" style={{ width: `${totalSets ? completedSets / totalSets * 100 : 0}%` }} />
-      </div>
-      <p className="mt-2 text-xs text-muted">{completedSets}/{totalSets} sets logged{session.endedEarly ? " · shortened" : ""}</p>
-      {phase !== "cooldown" && <button aria-expanded={shortMenu} aria-controls="short-on-time" onClick={() => setShortMenu(open => !open)} className="mt-3 min-h-11 rounded-xl border border-line bg-panel px-3 text-sm">Short on time?</button>}
-      {shortMenu && phase !== "cooldown" && <section id="short-on-time" className="mt-2 rounded-xl border border-line bg-panel p-3" aria-label="Shorten this workout">
-        <p className="mb-2 text-xs text-muted">Logged sets stay. Only the work still ahead changes.</p>
-        <div className="flex flex-col gap-2">
-          <button onClick={() => shorten("trim")} className="rounded-lg border border-line bg-bg p-3 text-left text-sm">One fewer set per exercise</button>
-          <button onClick={() => shorten("main")} className="rounded-lg border border-line bg-bg p-3 text-left text-sm">Main lifts only</button>
-          <button onClick={() => finish(true)} className="rounded-lg border border-line bg-bg p-3 text-left text-sm text-accent">Finish now & save {completedSets} logged {completedSets === 1 ? "set" : "sets"}</button>
-        </div>
-      </section>}
+  function leave() {
+    try { const saved = saveActive(pauseSession(sessionRef.current ?? session!)); sessionRef.current = saved; router.replace("/"); }
+    catch (e) { setError((e as Error).message); }
+  }
+  function retry() {
+    try { const saved = saveActive(sessionRef.current ?? session!); sessionRef.current = saved; setSession(saved); setError(""); }
+    catch (e) { setError((e as Error).message); }
+  }
+
+  return <main className="workout" data-plate={plateFor(plan.totalMinutes)}>
+    <header className="top">
+      <button className="text-button" onClick={leave}>Pause<span className="hide"> and leave</span></button>
+      <span className="wordmark">{FOCUS_LABEL[plan.focus]}</span>
+      {phase !== "cooldown" ? <button className="text-button" aria-haspopup="dialog" onClick={() => setShortMenu(true)}>Shorten</button> : <span className="spacer" />}
     </header>
-    {error && <div role="alert" className="mb-4 rounded-xl border border-red-400/40 p-3 text-sm text-red-300"><p>{error}</p><button className="mt-2 min-h-11 underline" onClick={() => { try { const saved = saveActive(sessionRef.current ?? session); sessionRef.current = saved; setSession(saved); setError(""); } catch (e) { setError((e as Error).message); } }}>Retry save</button></div>}
+    <LoadBar plan={plan} logs={logs} at={phase === "working" ? upcoming ?? { exerciseIdx, setIdx } : undefined} />
+    {error && <div role="alert" className="alert"><p>{error}</p><button className="text-button" onClick={retry}>Retry save</button></div>}
 
-    {phase === "warmup" && <section className="flex flex-col items-center">
-      <Timer key="warmup" seconds={plan.warmupSec} label="Warm-up" onComplete={() => change(advanceSession)} />
-      <div className="mt-6 w-full">
-        <h2 className="mb-2 text-xs uppercase tracking-widest text-muted">Warm-up</h2>
-        <ul className="mb-4 space-y-2">{WARMUPS.map(item => <li key={item.name} className="flex items-center justify-between rounded-2xl border border-line bg-panel px-4 py-3"><span>{item.name}</span><span className="text-xs text-muted">{Math.round(item.sec / 60) || "<1"}m</span></li>)}</ul>
-        <h2 className="mb-2 text-xs uppercase tracking-widest text-muted">Your session</h2>
-        <div className="space-y-2">{plan.exercises.map((planned, i) => <ExerciseCard key={planned.exercise.id + i} planned={planned} index={i} />)}</div>
-      </div>
-    </section>}
+    {phase === "warmup" && <Stage key="warmup" label="Warm-up" seconds={plan.warmupSec} items={WARMUPS} action="Start lifting" onDone={() => change(advanceSession)}>
+      <Coming title="Then" exercises={plan.exercises} />
+    </Stage>}
 
-    {phase === "working" && current && <section>
-      <ExerciseCard planned={current} index={exerciseIdx} current />
-      <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted">
-        <button onClick={swap} disabled={resting || hasLoggedCurrent} className="min-h-11 rounded-lg border border-line bg-panel px-3 disabled:opacity-40">Swap exercise</button>
-        <span>Exercise {exerciseIdx + 1}/{plan.exercises.length}</span>
-      </div>
-      {hasLoggedCurrent && <p className="mt-1 text-xs text-muted">Swap is available before logging the first set.</p>}
-      {previous && <details className="mt-3 rounded-xl border border-line bg-panel p-3 text-sm">
-        <summary className="cursor-pointer">Last time · {new Date(previous.endedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · {previous.sets.length} sets</summary>
-        <ol className="mt-2 space-y-1 text-xs text-muted">{previous.sets.map((log, i) => <li key={i}>Set {i + 1}: {formatSet(log, current.exercise)}</li>)}</ol>
-      </details>}
-      <div className="mt-4"><SetLogger key={`${current.exercise.id}-${exerciseIdx}-${setIdx}`} planned={current} logs={logs[exerciseIdx] ?? []} currentSet={setIdx + 1} previous={previous} disabled={resting}
-        onComplete={(log: SetLog) => change(currentSession => logSet(currentSession, log))} /></div>
-      <div className="mt-6">
-        <h2 className="mb-2 text-xs uppercase tracking-widest text-muted">Up next</h2>
-        <div className="space-y-2">{plan.exercises.slice(exerciseIdx + 1).map((planned, i) => <ExerciseCard key={planned.exercise.id + i} planned={planned} index={exerciseIdx + i + 1} />)}</div>
-      </div>
-      {resting && <RestTimer key={`${session.id}-${exerciseIdx}-${setIdx}`} seconds={current.restSec} onDone={() => change(currentSession =>
-        currentSession.phase === "working" && currentSession.resting && currentSession.exerciseIdx === exerciseIdx && currentSession.setIdx === setIdx ? advanceSession(currentSession) : currentSession)} />}
-    </section>}
+    {phase === "working" && current && (resting
+      ? <Rest key={`${session.id}-${exerciseIdx}-${setIdx}`} seconds={current.restSec} title={next?.exercise.name ?? current.exercise.name}
+          detail={next && upcoming ? `Set ${upcoming.setIdx + 1} of ${next.sets}, ${next.reps} ${next.exercise.id === "plank" ? "seconds" : "reps"}` : ""}
+          onDone={() => change(currentSession => currentSession.phase === "working" && currentSession.resting && currentSession.exerciseIdx === exerciseIdx && currentSession.setIdx === setIdx ? advanceSession(currentSession) : currentSession)} />
+      : <section className="lift" key={`${current.exercise.id}-${exerciseIdx}`}>
+        <div className="lift-main">
+          <h1>{current.exercise.name}</h1>
+          <p className="cue">{current.exercise.cue}</p>
+          {!hasLoggedCurrent && <button className="text-button swap" onClick={swap}>Swap exercise</button>}
+          <SetLogger key={`${current.exercise.id}-${exerciseIdx}-${setIdx}`} planned={current} logs={logs[exerciseIdx] ?? []} currentSet={setIdx + 1} previous={previous}
+            onComplete={(log: SetLog) => change(currentSession => logSet(currentSession, log))} />
+        </div>
+        <Coming title="Up next" exercises={plan.exercises.slice(exerciseIdx + 1)} />
+      </section>)}
 
-    {phase === "cooldown" && <section className="flex flex-col items-center">
-      <Timer key="cooldown" seconds={plan.cooldownSec} label="Cooldown" onComplete={() => finish()} />
-      <ul className="mt-6 w-full space-y-2">{COOLDOWNS.map(item => <li key={item.name} className="flex items-center justify-between rounded-2xl border border-line bg-panel px-4 py-3"><span>{item.name}</span><span className="text-xs text-muted">{Math.round(item.sec / 60) || "<1"}m</span></li>)}</ul>
-      <button onClick={() => finish()} className="mt-6 w-full rounded-2xl bg-accent py-4 text-base font-bold text-bg">Finish & see summary</button>
-    </section>}
+    {phase === "cooldown" && <Stage key="cooldown" label="Cooldown" seconds={plan.cooldownSec} items={COOLDOWNS} action="Finish" onDone={() => finish()} />}
+
+    {shortMenu && phase !== "cooldown" && <Sheet title="Short on time?" onClose={() => setShortMenu(false)}>
+      <p className="quiet">Sets you&rsquo;ve logged stay. Only what&rsquo;s left changes.</p>
+      <div className="actions">
+        <button onClick={() => shorten("trim")}><b>One fewer set each</b><span className="quiet">Keep every exercise</span></button>
+        <button onClick={() => shorten("main")}><b>Main lifts only</b><span className="quiet">Drop the smaller ones</span></button>
+        <button onClick={() => finish(true)}><b>Finish now</b><span className="quiet">{completedSets ? `Save ${completedSets} logged ${completedSets === 1 ? "set" : "sets"}` : "Nothing logged yet"}</span></button>
+      </div>
+    </Sheet>}
   </main>;
 }
