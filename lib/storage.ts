@@ -48,6 +48,11 @@ function saveData(data: StoredData): void {
   catch { throw new Error("Your browser could not save this change. Your last saved data is intact; keep this workout open and try again."); }
 }
 
+/** True until anything has been saved, including by the original version. */
+export function isFirstVisit(): boolean {
+  return [DATA_KEY, "showup.prefs.v1", "showup.history.v1", "showup.plan.v1"].every(key => localStorage.getItem(key) === null);
+}
+
 export const loadPrefs = (): Prefs => loadData().prefs;
 export const loadPlan = (): SessionPlan | null => loadData().plan;
 export const loadActive = (): ActiveSession | null => loadData().active;

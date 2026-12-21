@@ -14,6 +14,7 @@ import { plateFor } from "@/lib/plates";
 import { finishWorkout, loadData, saveActive } from "@/lib/storage";
 import { advanceSession, createSession, finishRecord, logSet, shortenSession, emptyLog, nextOpenSet, pauseSession, resumeSession, type ShortMode } from "@/lib/session";
 import { previousPerformance } from "@/lib/performance";
+import type { Units } from "@/lib/units";
 import type { ActiveSession, PlannedExercise, SessionRecord, SetLog } from "@/lib/types";
 
 const work = (p: PlannedExercise) => `${p.sets} × ${p.reps}${p.exercise.id === "plank" ? "s" : ""}`;
@@ -47,6 +48,7 @@ export default function WorkoutPage() {
   const router = useRouter();
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [history, setHistory] = useState<SessionRecord[]>([]);
+  const [units, setUnits] = useState<Units>("kg");
   const [error, setError] = useState("");
   const [shortMenu, setShortMenu] = useState(false);
   const finishedRef = useRef(false);
@@ -58,6 +60,7 @@ export default function WorkoutPage() {
       const data = loadData();
       if (!data.active && !data.plan) { router.replace("/"); return; }
       setHistory(data.history);
+      setUnits(data.prefs.units);
       const opened = data.active ? resumeSession(data.active) : createSession(data.plan!, crypto.randomUUID());
       try { const saved = saveActive(opened); sessionRef.current = saved; setSession(saved); }
       catch (e) { sessionRef.current = opened; setSession(opened); setError((e as Error).message); }
@@ -178,7 +181,7 @@ export default function WorkoutPage() {
           <h1>{current.exercise.name}</h1>
           <p className="cue">{current.exercise.cue}</p>
           {!hasLoggedCurrent && <button className="text-button swap" onClick={swap}>Swap exercise</button>}
-          <SetLogger key={`${current.exercise.id}-${exerciseIdx}-${setIdx}`} planned={current} logs={logs[exerciseIdx] ?? []} currentSet={setIdx + 1} previous={previous}
+          <SetLogger key={`${current.exercise.id}-${exerciseIdx}-${setIdx}`} planned={current} logs={logs[exerciseIdx] ?? []} currentSet={setIdx + 1} previous={previous} units={units}
             onComplete={(log: SetLog) => change(currentSession => logSet(currentSession, log))} />
         </div>
         <Coming title="Up next" exercises={plan.exercises.slice(exerciseIdx + 1)} />

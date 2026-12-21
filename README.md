@@ -42,6 +42,7 @@ No environment variables. No backend. Everything lives in `localStorage`.
 ## What's in the box
 
 - Pick **focus** (push / pull / legs / upper / lower / full / core / conditioning), **time** (15/30/45/60), **experience** (beginner/intermediate/advanced), **equipment** (full gym / dumbbells / bodyweight), and your bodyweight
+- Pounds or kilograms, set under your setup on the start screen. Weights are always stored in kg and converted for display (`lib/units.ts`), so switching never rewrites a workout
 - Auto-generated session: warm-up → exercises (sets × reps scaled to your level) → cooldown
 - Per-set logger (reps, weight) with rest timer between sets — vibrates and chimes when rest is up
 - Optional effort/RPE, from 1 to 10; missing ratings stay unknown. No automatic training prescription.

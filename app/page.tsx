@@ -9,7 +9,8 @@ import Sheet from "@/components/Sheet";
 import Stepper from "@/components/Stepper";
 import { generatePlan, FOCUS_LABEL, EXPERIENCE_LABEL, EQUIPMENT_LABEL } from "@/lib/generator";
 import { plateFor, TIMES, type PlateTime } from "@/lib/plates";
-import { loadData, beginWorkout } from "@/lib/storage";
+import { beginWorkout, isFirstVisit, loadData, savePrefs } from "@/lib/storage";
+import { showWeight, toKg, UNIT_LABEL, type Units } from "@/lib/units";
 import type { ActiveSession, Equipment, Experience, Focus } from "@/lib/types";
 
 const FOCUS_OPTIONS: Focus[] = ["push", "pull", "legs", "upper", "lower", "full", "core", "conditioning"];
@@ -24,6 +25,7 @@ export default function Home() {
   const [spins, setSpins] = useState(0);
   const [experience, setExperience] = useState<Experience>("intermediate");
   const [equipment, setEquipment] = useState<Equipment>("full");
+  const [units, setUnits] = useState<Units>("kg");
   const [bodyweight, setBodyweight] = useState("75");
   const [setup, setSetup] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -33,7 +35,10 @@ export default function Home() {
   useEffect(() => {
     try {
       const data = loadData();
-      setBodyweight(String(data.prefs.bodyweightKg));
+      // Anyone with saved data keeps their setting; new visitors in the US start in pounds.
+      const start: Units = isFirstVisit() && /-US$/.test(navigator.language) ? "lb" : data.prefs.units;
+      setUnits(start);
+      setBodyweight(start === data.prefs.units ? showWeight(data.prefs.bodyweightKg, start) : "165");
       setActive(data.active);
       // Start from the setup used last time instead of asking again.
       const last = data.active?.plan ?? data.history[0]?.plan;
@@ -42,12 +47,22 @@ export default function Home() {
     setLoaded(true);
   }, []);
 
+  const bodyweightKg = () => bodyweight.trim() === "" ? NaN : toKg(Number(bodyweight), units);
+  const usable = (kg: number) => Number.isFinite(kg) && kg > 0 && kg <= 10000;
+
+  function changeUnits(next: Units) {
+    if (next === units) return;
+    const kg = usable(bodyweightKg()) ? bodyweightKg() : 75;
+    try { savePrefs({ bodyweightKg: kg, units: next }); setUnits(next); setBodyweight(String(Math.round(Number(showWeight(kg, next))))); setError(""); }
+    catch (e) { setError((e as Error).message); }
+  }
+
   function start() {
     try {
-      const kg = bodyweight.trim() === "" ? NaN : Number(bodyweight);
-      if (!Number.isFinite(kg) || kg <= 0 || kg > 10000) throw new Error("Enter a valid bodyweight to start.");
+      const kg = bodyweightKg();
+      if (!usable(kg)) throw new Error("Enter a valid bodyweight to start.");
       const plan = generatePlan({ focus, experience, equipment, totalMinutes: time, bodyweightKg: kg });
-      beginWorkout(plan, { bodyweightKg: kg, units: "kg" });
+      beginWorkout(plan, { bodyweightKg: kg, units });
       router.push("/workout");
     } catch (e) { setError((e as Error).message); }
   }
@@ -91,8 +106,10 @@ export default function Home() {
         <Choices label="Experience" options={EXPERIENCE_OPTIONS} names={EXPERIENCE_LABEL} value={experience} onChange={setExperience} />
         <h3>Equipment</h3>
         <Choices label="Equipment" options={EQUIPMENT_OPTIONS} names={{ ...EQUIPMENT_LABEL, dumbbells: "Dumbbells" }} value={equipment} onChange={setEquipment} />
+        <h3>Weights</h3>
+        <Choices label="Weights" options={["lb", "kg"] as const} names={UNIT_LABEL} value={units} onChange={changeUnits} />
         <h3>Your bodyweight</h3>
-        <Stepper small label="kg, used to estimate calories" value={bodyweight} onChange={setBodyweight} step={1} min={1} max={10000} start={75} decimal />
+        <Stepper small label={`${units}, used to estimate calories`} value={bodyweight} onChange={setBodyweight} step={1} min={1} max={10000} start={units === "lb" ? 165 : 75} decimal />
       </Sheet>}
     </main>
   );

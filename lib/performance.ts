@@ -1,4 +1,5 @@
 import type { Exercise, SessionRecord, SetLog } from "./types";
+import { showWeight, type Units } from "./units";
 
 export interface Performance {
   sessionId: string;
@@ -37,7 +38,7 @@ export function topSet(logs: SetLog[], weighted: boolean): SetLog | undefined {
   }, undefined);
 }
 
-export function formatSet(log: SetLog, exercise: Exercise): string {
-  const work = exercise.id === "plank" ? `${log.reps}s` : exercise.weighted ? `${log.reps} × ${log.weight}kg` : `${log.reps} reps`;
+export function formatSet(log: SetLog, exercise: Exercise, units: Units = "kg"): string {
+  const work = exercise.id === "plank" ? `${log.reps}s` : exercise.weighted ? `${log.reps} × ${showWeight(log.weight, units)}${units}` : `${log.reps} reps`;
   return log.rpe === undefined ? work : `${work} · effort ${log.rpe}/10`;
 }
