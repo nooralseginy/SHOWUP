@@ -39,6 +39,6 @@ export function topSet(logs: SetLog[], weighted: boolean): SetLog | undefined {
 }
 
 export function formatSet(log: SetLog, exercise: Exercise, units: Units = "kg"): string {
-  const work = exercise.id === "plank" ? `${log.reps}s` : exercise.weighted ? `${log.reps} × ${showWeight(log.weight, units)}${units}` : `${log.reps} reps`;
+  const work = log.seconds !== undefined ? (log.reps ? `${log.reps} reps in ${log.seconds}s` : `${log.seconds}s`) : exercise.id === "plank" ? `${log.reps}s` : exercise.weighted ? `${log.reps} × ${showWeight(log.weight, units)}${units}` : `${log.reps} reps`;
   return log.rpe === undefined ? work : `${work} · effort ${log.rpe}/10`;
 }

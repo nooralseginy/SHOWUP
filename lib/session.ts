@@ -9,6 +9,14 @@ export function createSession(plan: SessionPlan, id: string, now = Date.now()): 
 }
 
 export function nextOpenSet(plan: SessionPlan, logs: SetLog[][]): { exerciseIdx: number; setIdx: number } | null {
+  if (plan.circuit) { // Round by round, not exercise by exercise.
+    const rounds = Math.max(...plan.exercises.map(p => p.sets));
+    for (let setIdx = 0; setIdx < rounds; setIdx++) {
+      const exerciseIdx = plan.exercises.findIndex((p, i) => setIdx < p.sets && !logs[i]?.[setIdx]?.done);
+      if (exerciseIdx >= 0) return { exerciseIdx, setIdx };
+    }
+    return null;
+  }
   for (let exerciseIdx = 0; exerciseIdx < plan.exercises.length; exerciseIdx++) {
     for (let setIdx = 0; setIdx < plan.exercises[exerciseIdx].sets; setIdx++) {
       if (!logs[exerciseIdx]?.[setIdx]?.done) return { exerciseIdx, setIdx };
@@ -29,6 +37,15 @@ export function logSet(session: ActiveSession, log: SetLog): ActiveSession {
   logs[session.exerciseIdx][session.setIdx] = log;
   const next = nextOpenSet(session.plan, logs);
   return { ...session, logs, phase: next ? "working" : "cooldown", resting: !!next };
+}
+
+/** Adds a rep count to the circuit station that was just finished. */
+export function recordReps(session: ActiveSession, reps: number): ActiveSession {
+  const { exerciseIdx, setIdx } = session, log = session.logs[exerciseIdx]?.[setIdx];
+  if (!session.plan.circuit || !log?.done || log.reps === reps) return session;
+  const logs = session.logs.map(row => row.slice());
+  logs[exerciseIdx][setIdx] = { ...log, reps };
+  return { ...session, logs };
 }
 
 export type ShortMode = "trim" | "main";

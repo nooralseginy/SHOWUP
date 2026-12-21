@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FOCUS_LABEL } from "@/lib/generator";
+import { circuitTotals, roundsDone, sessionLabel, spell } from "@/lib/circuit";
 import { clearHistory, loadData } from "@/lib/storage";
 import { formatSet } from "@/lib/performance";
 import { durationMs } from "@/lib/session";
@@ -35,10 +35,10 @@ export default function HistoryPage() {
         <ul className="results">{(all ? records : records.slice(0, 10)).map(record => {
           const sets = record.logs.flat().filter(log => log.done).length, ms = durationMs(record);
           return <li key={record.id}><details>
-            <summary><b><i className="dot" data-plate={plateFor(record.plan.totalMinutes)} />{FOCUS_LABEL[record.plan.focus]}</b>
+            <summary><b><i className="dot" data-plate={plateFor(record.plan.totalMinutes)} />{sessionLabel(record.plan)}</b>
               <span className="count">{new Date(record.endedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", ...(new Date(record.endedAt).getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }) })}</span>
-              <span className="quiet">{ms < 60000 ? "Under a minute" : `${Math.floor(ms / 60000)} min`}, {sets} {sets === 1 ? "set" : "sets"}, about {record.kcal} kcal{record.endedEarly ? ", shortened" : ""}</span></summary>
-            <ol>{record.plan.exercises.map((planned, i) => <li key={`${planned.exercise.id}-${i}`} className="tall"><span>{planned.exercise.name}</span>
+              <span className="quiet">{ms < 60000 ? "Under a minute" : `${Math.floor(ms / 60000)} min`}, {record.plan.circuit ? `${roundsDone(record.plan, record.logs)} full ${roundsDone(record.plan, record.logs) === 1 ? "round" : "rounds"}` : `${sets} ${sets === 1 ? "set" : "sets"}`}, about {record.kcal} kcal{record.endedEarly ? ", shortened" : ""}</span></summary>
+            <ol>{record.plan.circuit ? circuitTotals(record.plan, record.logs).map(t => <li key={t.exercise.id}><span>{t.exercise.name}</span><span className="quiet">{t.times ? `${spell(t.seconds)}${t.reps ? `, ${t.reps} reps` : ""}` : "Not reached"}</span></li>) : record.plan.exercises.map((planned, i) => <li key={`${planned.exercise.id}-${i}`} className="tall"><span>{planned.exercise.name}</span>
               <span className="quiet">{(record.logs[i] ?? []).filter(log => log.done).map(log => formatSet(log, planned.exercise, units)).join(", ") || "No sets logged"}</span></li>)}</ol>
           </details></li>;
         })}</ul>

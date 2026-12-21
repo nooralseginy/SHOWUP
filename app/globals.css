@@ -73,6 +73,9 @@ svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: ro
 .choices button { min-height: 50px; padding: 0 4px; border-radius: 12px; background: var(--sunk); font: 700 1.3125rem/1 var(--font-display), sans-serif; transition: background .3s, color .3s, transform .3s var(--spring); }
 .choices button:active { transform: scale(.95); }
 .choices [aria-pressed="true"] { background: var(--plate); color: var(--on-plate); }
+.choices.moves { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+.choices.moves button { position: relative; font-size: 1.1875rem; padding: 0 6px; }
+.order { position: absolute; top: 5px; left: 8px; font-size: .875rem; }
 .setup-line { display: flex; justify-content: space-between; gap: 16px; }
 
 /* Bar */
@@ -83,7 +86,7 @@ svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: ro
 .sleeve { flex: 1 1 16px; }
 .stack { display: flex; align-items: center; gap: 2px; height: 100%; flex: 1 1 0; max-width: 96px; }
 .stack i { flex: 1; max-width: 16px; height: 100%; border-radius: 3px; background: var(--bg); box-shadow: inset 0 0 0 2px var(--empty); transition: background .3s, box-shadow .3s; }
-.stack.accessory i { height: 66%; }
+.stack i.small { height: 66%; }
 .stack i.now { box-shadow: inset 0 0 0 2px var(--ink); }
 .stack i.on { background: var(--plate); box-shadow: inset 0 0 0 1px var(--rim); animation: load .5s var(--spring) backwards; }
 .bar.large { height: 132px; gap: 9px; margin: 20px 0 32px; }
@@ -91,6 +94,7 @@ svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: ro
 .bar.large .collar { width: 12px; height: 44px; border-radius: 3px; }
 .bar.large .stack i { border-radius: 5px; max-width: 26px; }
 .bar.large .stack { max-width: 150px; }
+.bar .stack.only, .bar.large .stack.only { max-width: 92%; }
 @keyframes load { from { transform: translateX(70px); opacity: 0; } }
 
 /* Timers */
@@ -115,6 +119,25 @@ svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: ro
 .rest-next { text-align: center; }
 .rest-next h2 { font-size: 2.25rem; margin: 2px 0 6px; text-wrap: balance; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+
+/* Circuit: solid plate means work, hollow means rest, so it reads from across the room. */
+.plate-timer.hollow .rubber { fill: var(--sunk); }
+.plate-timer.hollow .rim-track { stroke: var(--hair); }
+.plate-timer.hollow .rim { stroke: var(--plate); }
+.plate-timer.hollow text { fill: var(--ink); }
+.circuit { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.circuit-now { text-align: center; }
+.circuit-now h1 { font-size: 3.25rem; }
+.circuit-now .cue { margin: 6px auto 0; }
+.circuit .plate-timer { width: min(100%, 38dvh, 360px); }
+.circuit-reps { min-height: 74px; order: 2; }
+.circuit-buttons { order: 3; margin-top: auto; display: grid; gap: 4px; }
+.plain-go { background: var(--sunk); color: var(--ink); }
+@media (max-height: 740px) {
+  .circuit { gap: 6px; }
+  .circuit-now h1 { font-size: 2.5rem; }
+  .circuit .plate-timer { width: min(100%, 31dvh, 360px); }
+}
 
 /* Lift */
 .lift { animation: rise .4s var(--ease); }
@@ -214,6 +237,7 @@ select { width: 100%; min-height: 50px; margin: 12px 0 20px; padding: 0 14px; bo
   .lift h1 { font-size: 4rem; }
   .coming { margin-top: 8px; }
   .rest { max-width: 520px; width: 100%; margin: 0 auto; padding-bottom: 4dvh; }
+  .circuit { max-width: 560px; width: 100%; margin: 0 auto; }
   .bar { height: 56px; }
   .bar .stack { max-width: 130px; }
   .bar .stack i { max-width: 22px; }

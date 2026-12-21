@@ -50,6 +50,8 @@ export interface SetLog {
   done: boolean;
   /** Optional self-reported effort, 1–10. Older logs leave this unknown. */
   rpe?: number;
+  /** Circuits only: time worked. Reps are then optional and may be 0. */
+  seconds?: number;
 }
 
 export interface SessionPlan {
@@ -61,6 +63,8 @@ export interface SessionPlan {
   cooldownSec: number;
   bodyweightKg: number;
   exercises: PlannedExercise[];
+  /** Present when the session is timed rounds. Each exercise is a station and its sets are rounds. */
+  circuit?: { workSec: number; restSec: number; roundRestSec: number };
   createdAt: number;
 }
 

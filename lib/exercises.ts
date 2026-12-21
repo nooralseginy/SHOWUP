@@ -395,6 +395,18 @@ export const EXERCISES: Exercise[] = [
     weighted: false,
   },
   {
+    id: "jump-rope",
+    name: "Jump Rope",
+    muscles: ["cardio", "calves"],
+    equipment: ["full", "dumbbells", "bodyweight"],
+    focuses: ["conditioning"],
+    tier: "accessory",
+    met: 11.0,
+    cue: "Small hops, turn the rope from the wrists.",
+    defaultReps: 60,
+    weighted: false,
+  },
+  {
     id: "row-machine",
     name: "Rowing Machine (cal)",
     muscles: ["cardio", "back", "quads"],

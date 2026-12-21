@@ -29,12 +29,14 @@ export function isPlan(v: unknown): v is SessionPlan {
   return object(v) && member(v.focus, focus) && member(v.experience, ["beginner", "intermediate", "advanced"])
     && member(v.equipment, equipment) && number(v.totalMinutes, 10000) && number(v.bodyweightKg, 10000)
     && number(v.createdAt) && number(v.warmupSec, 86400) && number(v.cooldownSec, 86400)
+    && (v.circuit === undefined || (object(v.circuit) && [v.circuit.workSec, v.circuit.restSec, v.circuit.roundRestSec].every(s => number(s, 86400)) && v.circuit.workSec !== 0))
     && Array.isArray(v.exercises) && v.exercises.length > 0 && v.exercises.length <= 40
     && v.exercises.every(p => object(p) && isExercise(p.exercise) && integer(p.sets, 100) && p.sets > 0
       && number(p.reps, 100000) && number(p.restSec, 86400));
 }
 export function isSetLog(v: unknown): v is SetLog {
   return object(v) && number(v.reps, 100000) && number(v.weight, 100000) && typeof v.done === "boolean"
+    && (v.seconds === undefined || number(v.seconds, 86400))
     && (v.rpe === undefined || (number(v.rpe, 10) && v.rpe >= 1 && Number.isInteger(v.rpe * 2)));
 }
 function isLogs(v: unknown, plan: SessionPlan): v is SetLog[][] {

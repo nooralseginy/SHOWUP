@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import LoadBar from "@/components/LoadBar";
 import { plateFor } from "@/lib/plates";
-import { FOCUS_LABEL } from "@/lib/generator";
+import { circuitTotals, roundsDone, sessionLabel, spell } from "@/lib/circuit";
 import type { SessionRecord } from "@/lib/types";
 import { loadData } from "@/lib/storage";
 import { fromKg, type Units } from "@/lib/units";
@@ -42,7 +42,12 @@ export default function SummaryPage() {
   const sets = record.logs.flat().filter(l => l.done);
   const reps = sets.reduce((a, l) => a + l.reps, 0);
   const volume = sets.reduce((a, l) => a + l.reps * l.weight, 0);
-  const stats: [string, string][] = [
+  const totals = record.plan.circuit ? circuitTotals(record.plan, record.logs) : null, rounds = totals ? roundsDone(record.plan, record.logs) : 0;
+  const worked = totals?.reduce((a, t) => a + t.seconds, 0) ?? 0;
+  const stats: [string, string][] = totals ? [
+    [String(rounds), rounds === 1 ? "full round" : "full rounds"], [`${Math.floor(worked / 60)}:${String(worked % 60).padStart(2, "0")}`, "working"],
+    ...(reps ? [[reps.toLocaleString(), "reps"] as [string, string]] : []), [record.kcal.toLocaleString(), "kcal, estimated"],
+  ] : [
     [String(sets.length), sets.length === 1 ? "set" : "sets"], [reps.toLocaleString(), "reps"],
     [Math.round(fromKg(volume, units)).toLocaleString(), `${units} lifted`], [record.kcal.toLocaleString(), "kcal, estimated"],
   ];
@@ -52,11 +57,13 @@ export default function SummaryPage() {
       <header className="top"><span className="wordmark">SHOWUP</span><Link className="text-button" href="/history">History</Link></header>
       <LoadBar plan={record.plan} logs={record.logs} large />
       <h1>You showed up.</h1>
-      <p className="lede">{FOCUS_LABEL[record.plan.focus]}, {minutes < 1 ? "in under a minute" : `${minutes} ${minutes === 1 ? "minute" : "minutes"}`}{record.endedEarly ? ", shortened" : ""}.</p>
+      <p className="lede">{sessionLabel(record.plan)}, {minutes < 1 ? "in under a minute" : `${minutes} ${minutes === 1 ? "minute" : "minutes"}`}{record.endedEarly ? ", shortened" : ""}.</p>
       <dl className="stats">{stats.map(([value, label]) => <div key={label}><dd>{value}</dd><dt>{label}</dt></div>)}</dl>
 
       <ul className="results">
-        {record.plan.exercises.map((p, i) => {
+        {totals?.map(t => <li key={t.exercise.id}><div className="empty-row"><b>{t.exercise.name}</b><span className="count">{t.times ? spell(t.seconds) : "Not reached"}</span>
+          {t.times > 0 && <span className="quiet">{t.times} {t.times === 1 ? "time" : "times"}{t.reps ? `, ${t.reps} reps` : ""}</span>}</div></li>)}
+        {!totals && record.plan.exercises.map((p, i) => {
           const completed = (record.logs[i] ?? []).filter(s => s.done);
           const best = topSet(completed, p.exercise.weighted);
           const previous = previousPerformance(history, p.exercise, record.startedAt, record.id);

@@ -3,16 +3,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Circuit, { JustDid } from "@/components/Circuit";
 import LoadBar from "@/components/LoadBar";
 import PlateTimer, { useCountdown } from "@/components/PlateTimer";
 import Rest from "@/components/Rest";
 import SetLogger from "@/components/SetLogger";
 import Sheet from "@/components/Sheet";
 import { COOLDOWNS, WARMUPS } from "@/lib/exercises";
-import { FOCUS_LABEL, swapExercise } from "@/lib/generator";
+import { circuitMinutes, countsReps, roundsOf, sessionLabel } from "@/lib/circuit";
+import { swapExercise } from "@/lib/generator";
 import { plateFor } from "@/lib/plates";
+import { unlockSound } from "@/lib/sound";
 import { finishWorkout, loadData, saveActive } from "@/lib/storage";
-import { advanceSession, createSession, finishRecord, logSet, shortenSession, emptyLog, nextOpenSet, pauseSession, resumeSession, type ShortMode } from "@/lib/session";
+import { advanceSession, createSession, finishRecord, logSet, shortenSession, emptyLog, nextOpenSet, pauseSession, recordReps, resumeSession, type ShortMode } from "@/lib/session";
 import { previousPerformance } from "@/lib/performance";
 import type { Units } from "@/lib/units";
 import type { ActiveSession, PlannedExercise, SessionRecord, SetLog } from "@/lib/types";
@@ -39,9 +42,9 @@ function Stage({ label, seconds, items, action, onDone, children }: {
   </section>;
 }
 
-function Coming({ title, exercises }: { title: string; exercises: PlannedExercise[] }) {
+function Coming({ title, exercises, seconds }: { title: string; exercises: PlannedExercise[]; seconds?: number }) {
   if (!exercises.length) return null;
-  return <div className="coming"><h2>{title}</h2><ol className="rows">{exercises.map((p, i) => <li key={p.exercise.id + i}><span>{p.exercise.name}</span><span className="quiet">{work(p)}</span></li>)}</ol></div>;
+  return <div className="coming"><h2>{title}</h2><ol className="rows">{exercises.map((p, i) => <li key={p.exercise.id + i}><span>{p.exercise.name}</span><span className="quiet">{seconds ? `${seconds} sec` : work(p)}</span></li>)}</ol></div>;
 }
 
 export default function WorkoutPage() {
@@ -133,6 +136,7 @@ export default function WorkoutPage() {
   const { plan, logs, phase, exerciseIdx, setIdx, resting } = session;
   const current = plan.exercises[exerciseIdx];
   const completedSets = logs.flat().filter(log => log.done).length;
+  const totalSets = plan.exercises.reduce((sum, p) => sum + p.sets, 0);
   const upcoming = resting ? nextOpenSet(plan, logs) : null;
   const next = upcoming ? plan.exercises[upcoming.exerciseIdx] : undefined;
   const previous = current ? previousPerformance(history, current.exercise, session.startedAt, session.id) : undefined;
@@ -159,20 +163,25 @@ export default function WorkoutPage() {
     catch (e) { setError((e as Error).message); }
   }
 
-  return <main className="workout" data-plate={plateFor(plan.totalMinutes)}>
+  return <main className="workout" data-plate={plateFor(plan.totalMinutes)} onPointerDown={unlockSound}>
     <header className="top">
       <button className="text-button" onClick={leave}>Pause<span className="hide"> and leave</span></button>
-      <span className="wordmark">{FOCUS_LABEL[plan.focus]}</span>
+      <span className="wordmark">{sessionLabel(plan)}</span>
       {phase !== "cooldown" ? <button className="text-button" aria-haspopup="dialog" onClick={() => setShortMenu(true)}>Shorten</button> : <span className="spacer" />}
     </header>
     <LoadBar plan={plan} logs={logs} at={phase === "working" ? upcoming ?? { exerciseIdx, setIdx } : undefined} />
     {error && <div role="alert" className="alert"><p>{error}</p><button className="text-button" onClick={retry}>Retry save</button></div>}
 
-    {phase === "warmup" && <Stage key="warmup" label="Warm-up" seconds={plan.warmupSec} items={WARMUPS} action="Start lifting" onDone={() => change(advanceSession)}>
-      <Coming title="Then" exercises={plan.exercises} />
+    {phase === "warmup" && <Stage key="warmup" label="Warm-up" seconds={plan.warmupSec} items={WARMUPS} action={plan.circuit ? "Start circuit" : "Start lifting"} onDone={() => change(advanceSession)}>
+      <Coming title={plan.circuit ? `Then ${roundsOf(plan)} ${roundsOf(plan) === 1 ? "round" : "rounds"}, about ${circuitMinutes(plan)} min in all` : "Then"} exercises={plan.exercises} seconds={plan.circuit?.workSec} />
     </Stage>}
 
-    {phase === "working" && current && (resting
+    {phase === "working" && plan.circuit && <Circuit key={totalSets} session={session}
+      onWork={seconds => change(s => s.exerciseIdx === exerciseIdx && s.setIdx === setIdx ? logSet(s, { reps: 0, weight: 0, done: true, seconds }) : s)}
+      onRest={() => change(s => s.resting && s.exerciseIdx === exerciseIdx && s.setIdx === setIdx ? advanceSession(s) : s)}
+      onReps={reps => change(s => recordReps(s, reps))} />}
+
+    {phase === "working" && !plan.circuit && current && (resting
       ? <Rest key={`${session.id}-${exerciseIdx}-${setIdx}`} seconds={current.restSec} title={next?.exercise.name ?? current.exercise.name}
           detail={next && upcoming ? `Set ${upcoming.setIdx + 1} of ${next.sets}, ${next.reps} ${next.exercise.id === "plank" ? "seconds" : "reps"}` : ""}
           onDone={() => change(currentSession => currentSession.phase === "working" && currentSession.resting && currentSession.exerciseIdx === exerciseIdx && currentSession.setIdx === setIdx ? advanceSession(currentSession) : currentSession)} />
@@ -187,13 +196,15 @@ export default function WorkoutPage() {
         <Coming title="Up next" exercises={plan.exercises.slice(exerciseIdx + 1)} />
       </section>)}
 
-    {phase === "cooldown" && <Stage key="cooldown" label="Cooldown" seconds={plan.cooldownSec} items={COOLDOWNS} action="Finish" onDone={() => finish()} />}
+    {phase === "cooldown" && <Stage key="cooldown" label="Cooldown" seconds={plan.cooldownSec} items={COOLDOWNS} action="Finish" onDone={() => finish()}>
+      {plan.circuit && current && logs[exerciseIdx][setIdx]?.done && countsReps(current.exercise) && <JustDid exercise={current.exercise} reps={logs[exerciseIdx][setIdx].reps} onChange={reps => change(s => recordReps(s, reps))} />}
+    </Stage>}
 
     {shortMenu && phase !== "cooldown" && <Sheet title="Short on time?" onClose={() => setShortMenu(false)}>
       <p className="quiet">Sets you&rsquo;ve logged stay. Only what&rsquo;s left changes.</p>
       <div className="actions">
-        <button onClick={() => shorten("trim")}><b>One fewer set each</b><span className="quiet">Keep every exercise</span></button>
-        <button onClick={() => shorten("main")}><b>Main lifts only</b><span className="quiet">Drop the smaller ones</span></button>
+        <button onClick={() => shorten("trim")}><b>{plan.circuit ? "One fewer round" : "One fewer set each"}</b><span className="quiet">Keep every {plan.circuit ? "move" : "exercise"}</span></button>
+        {!plan.circuit && <button onClick={() => shorten("main")}><b>Main lifts only</b><span className="quiet">Drop the smaller ones</span></button>}
         <button onClick={() => finish(true)}><b>Finish now</b><span className="quiet">{completedSets ? `Save ${completedSets} logged ${completedSets === 1 ? "set" : "sets"}` : "Nothing logged yet"}</span></button>
       </div>
     </Sheet>}
