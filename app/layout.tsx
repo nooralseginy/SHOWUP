@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Sofia_Sans, Sofia_Sans_Extra_Condensed } from "next/font/google";
+import KeyboardFocus from "@/components/KeyboardFocus";
 import "./globals.css";
 
 const text = Sofia_Sans({ subsets: ["latin"], variable: "--font-text", display: "swap" });
@@ -26,7 +27,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${text.variable} ${display.variable}`}>
-      <body>{children}</body>
+      <body><KeyboardFocus />{children}</body>
     </html>
   );
 }
